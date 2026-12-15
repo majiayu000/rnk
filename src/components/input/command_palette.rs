@@ -481,7 +481,12 @@ impl CommandPalette {
         );
 
         // Command list
-        for (i, cmd) in filtered.iter().take(visible_count).enumerate() {
+        let (start, end) = crate::components::navigation::calculate_visible_range(
+            self.state.selected,
+            filtered.len(),
+            Some(visible_count),
+        );
+        for (i, cmd) in filtered.iter().enumerate().take(end).skip(start) {
             let is_selected = i == self.state.selected;
             let line = self.render_item(cmd, is_selected);
 
@@ -662,6 +667,43 @@ mod tests {
 
         state.close();
         assert!(!state.open);
+    }
+
+    #[test]
+    fn palette_viewport_follows_the_selected_command() {
+        let mut state = CommandPaletteState::new();
+        state.open();
+        state.select_prev(5);
+        let render = |state: &CommandPaletteState, limit| {
+            let commands = (0..5)
+                .map(|i| Command::new(i.to_string(), format!("Option {i}")))
+                .collect();
+            let palette = CommandPalette::new(commands)
+                .state(state.clone())
+                .style(CommandPaletteStyle::new().max_visible(limit));
+            assert_eq!(
+                palette.selected_command().unwrap().id,
+                state.selected.to_string()
+            );
+            palette
+                .into_element()
+                .children
+                .into_iter()
+                .filter_map(|child| child.text_content)
+                .filter(|s| s.contains("Option"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(render(&state, 2), ["  Option 3", "> Option 4"]);
+        assert_eq!(render(&state, 1), ["> Option 4"]);
+        assert!(render(&state, 0).is_empty());
+        state.select_next(5);
+        assert_eq!(render(&state, 2), ["> Option 0", "  Option 1"]);
+        state.select_next(5);
+        state.select_next(5);
+        assert_eq!(
+            render(&state, 3),
+            ["  Option 1", "> Option 2", "  Option 3"]
+        );
     }
 
     #[test]
