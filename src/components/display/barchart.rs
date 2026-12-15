@@ -258,7 +258,7 @@ impl BarChart {
                     spans.push(Span::new(" ".repeat(self.bar_gap as usize)));
                 }
 
-                if bar.value >= threshold {
+                if bar.value > 0.0 && bar.value >= threshold {
                     let mut bar_span = Span::new(self.bar_char.to_string());
                     if let Some(color) = bar.color.or(self.default_color) {
                         bar_span = bar_span.color(color);
@@ -320,6 +320,24 @@ mod tests {
         ]);
 
         assert_eq!(chart.bars.len(), 3);
+    }
+
+    #[test]
+    fn vertical_zero_data_does_not_draw_full_bars() {
+        let render = |a, b| {
+            BarChart::from_bars([Bar::new("A", a), Bar::new("B", b)])
+                .vertical()
+                .bar_max_size(4)
+                .show_labels(false)
+                .into_element()
+                .children
+                .into_iter()
+                .map(|line| line.text_content.unwrap())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(render(0.0, 0.0), ["   "; 4]);
+        assert_eq!(render(0.0, 2.0), ["  █"; 4]);
+        assert_eq!(render(1.0, 2.0), ["  █", "  █", "█ █", "█ █"]);
     }
 
     #[test]
