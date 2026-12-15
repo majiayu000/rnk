@@ -200,12 +200,13 @@ impl Calendar {
 
         let mut weeks = Vec::new();
         let mut current_day = 1u32;
-        let mut week_num = week_number(self.year, self.month, 1);
+        let row_week = |day| week_number(self.year, self.month, day, self.first_day_of_week);
 
         // First week (may have empty cells at start)
         let mut first_week = Vec::new();
 
         if self.show_week_numbers {
+            let week_num = row_week(1 - offset as i32);
             first_week.push(
                 RnkBox::new()
                     .width(3)
@@ -237,18 +238,14 @@ impl Calendar {
 
         // Remaining weeks
         while current_day <= days_in_month {
-            week_num += 1;
             let mut week = Vec::new();
 
             if self.show_week_numbers {
+                let week_num = row_week(current_day as i32);
                 week.push(
                     RnkBox::new()
                         .width(3)
-                        .child(
-                            Text::new(format!("{:2}", week_num % 53))
-                                .dim()
-                                .into_element(),
-                        )
+                        .child(Text::new(format!("{:2}", week_num)).dim().into_element())
                         .into_element(),
                 );
             }
@@ -364,19 +361,20 @@ fn day_of_week(year: i32, month: u32, day: u32) -> u32 {
     ((h + 6) % 7) as u32 // Convert to 0 = Sunday
 }
 
-/// Get ISO week number
-fn week_number(year: i32, month: u32, day: u32) -> u32 {
-    // Simplified week number calculation
-    let day_of_year = day_of_year(year, month, day);
-    let first_day = day_of_week(year, 1, 1);
-    let offset = (7 - first_day) % 7;
-
-    if day_of_year <= offset {
-        // Last week of previous year
-        week_number(year - 1, 12, 31)
+/// Label the row by its Thursday. The first Thursday of an ISO week-year
+/// belongs to week 1, even when the displayed row crosses a year boundary.
+fn week_number(year: i32, month: u32, row_start: i32, first_day: u8) -> u32 {
+    let thursday = day_of_year(year, month, 1) as i32 + row_start - 1
+        + (4 - i32::from(first_day)).rem_euclid(7);
+    let year_length = |y| if is_leap_year(y) { 366 } else { 365 };
+    let ordinal = if thursday < 1 {
+        thursday + year_length(year - 1)
+    } else if thursday > year_length(year) {
+        thursday - year_length(year)
     } else {
-        ((day_of_year - offset - 1) / 7 + 1).min(52)
-    }
+        thursday
+    };
+    ((ordinal - 1) / 7 + 1) as u32
 }
 
 /// Get day of year (1-366)
@@ -403,6 +401,32 @@ mod tests {
         let cal = Calendar::new(2024, 6);
         assert_eq!(cal.year, 2024);
         assert_eq!(cal.month, 6);
+    }
+
+    #[test]
+    fn calendar_week_labels_follow_iso_year_boundaries() {
+        let labels = |year, month, first| {
+            Calendar::new(year, month)
+                .first_day_of_week(first)
+                .show_week_numbers(true)
+                .build_weeks()
+                .into_iter()
+                .map(|row| {
+                    let cell = row.children.get(0).unwrap().children.get(0).unwrap();
+                    cell.text_content
+                        .as_deref()
+                        .unwrap()
+                        .trim()
+                        .parse::<u32>()
+                        .unwrap()
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(labels(2021, 1, 1), [53, 1, 2, 3, 4]);
+        assert_eq!(labels(2020, 12, 1), [49, 50, 51, 52, 53]);
+        assert_eq!(labels(2018, 12, 1), [48, 49, 50, 51, 52, 1]);
+        assert_eq!(labels(2024, 1, 1), [1, 2, 3, 4, 5]);
+        assert_eq!(labels(2021, 1, 0), [53, 1, 2, 3, 4, 5]);
     }
 
     #[test]
