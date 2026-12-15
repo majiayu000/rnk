@@ -134,12 +134,12 @@ impl TextAreaState {
     /// Set the entire content
     pub fn set_content(&mut self, content: &str) {
         let normalized = content.replace("\r\n", "\n").replace('\r', "\n");
-        self.lines = normalized.lines().map(String::from).collect();
-        if self.lines.is_empty() {
-            self.lines.push(String::new());
-        }
+        // Keep an editable final row after a terminal newline (and one row
+        // for empty input). str::lines would drop this last empty segment.
+        self.lines = normalized.split('\n').map(String::from).collect();
         self.clamp_cursor();
         self.selection = None;
+        self.ensure_cursor_visible();
     }
 
     /// Get the entire content as a string
@@ -843,6 +843,31 @@ mod tests {
         assert_eq!(state.line_count(), 1);
         assert!(state.is_empty());
         assert_eq!(state.cursor(), Position::default());
+    }
+
+    #[test]
+    fn loading_text_preserves_the_final_editable_row() {
+        for (input, expected) in [
+            ("", ""),
+            ("\n", "\n"),
+            ("界\r\n", "界\n"),
+            ("a\r", "a\n"),
+            ("a\r\n\r\n", "a\n\n"),
+            ("a\nb", "a\nb"),
+        ] {
+            let mut text = TextAreaState::with_content(input);
+            assert_eq!(text.content(), expected);
+            assert_eq!(text.line_count(), expected.split('\n').count());
+            assert_eq!(text.char_count(), expected.chars().count());
+            text.move_to_end();
+            text.insert_char('x');
+            assert_eq!(text.content(), format!("{expected}x"));
+        }
+        let mut text = TextAreaState::with_size(2);
+        text.set_content("a\nb\nc\nd\ne");
+        text.move_to_end();
+        text.set_content("短");
+        assert_eq!(text.visible_lines().collect::<Vec<_>>(), [(0, "短")]);
     }
 
     #[test]
