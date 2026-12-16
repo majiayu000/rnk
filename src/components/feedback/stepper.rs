@@ -300,6 +300,9 @@ impl Stepper {
         if self.steps.is_empty() {
             return 0.0;
         }
+        if self.is_last() {
+            return 100.0;
+        }
         (self.current as f32 / (self.steps.len() - 1) as f32) * 100.0
     }
 
@@ -456,6 +459,19 @@ mod tests {
         let stepper = Stepper::new(steps).current(1);
         assert!(!stepper.is_first());
         assert!(stepper.is_last());
+    }
+
+    #[test]
+    fn single_and_shortened_steppers_report_finite_progress() {
+        let only = Stepper::new(vec![Step::titled("Confirm")]);
+        assert!(only.is_first() && only.is_last());
+        assert_eq!(only.progress(), 100.0);
+        assert_eq!(Stepper::new(Vec::new()).progress(), 0.0);
+
+        let shortened =
+            Stepper::new(vec![Step::titled("Review"), Step::titled("Confirm")]).current(3);
+        assert!(shortened.is_last());
+        assert_eq!(shortened.progress(), 100.0);
     }
 
     #[test]
